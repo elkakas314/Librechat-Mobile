@@ -113,31 +113,39 @@ internal object IOSDevicePolicy {
             contract.risk == DeviceOperationRisk.UNSUPPORTED ||
             contract.state == FeatureState.NOT_AVAILABLE_TO_APP ||
             (contract.foregroundOnly && !request.appForeground)
-        ) return ControlDecision.DENY
+        ) {
+            return ControlDecision.DENY
+        }
 
         // Apple required-reason API 85F4.1 permits displaying storage on this device,
         // not uploading disk-capacity information to a remote backend over the Internet.
         if (request.transmitsTelemetryOffDevice &&
             request.capability in setOf(DeviceCapability.VOLUME_CAPACITY, DeviceCapability.APP_CACHE_USAGE)
-        ) return ControlDecision.DENY
+        ) {
+            return ControlDecision.DENY
+        }
 
         if (request.attemptsMaterialEffectOnRemoteSystem) return ControlDecision.OWNER_UNAVAILABLE
 
         val requestsRemoteAccess = request.target != TargetSystem.NOSTROMO || request.transmitsTelemetryOffDevice
-        if (requestsRemoteAccess) {
-            if (!request.destinationIsAuthenticatedNostromoBackend) return ControlDecision.AUTH_REQUIRED
-            if (!request.deviceOnline) return ControlDecision.OWNER_UNAVAILABLE
-            if (!request.outboundTelemetryConsent) return ControlDecision.DENY
-            // These booleans express caller intent only; no authenticated projection route is wired.
-            return ControlDecision.OWNER_UNAVAILABLE
+        return if (requestsRemoteAccess) {
+            when {
+                !request.destinationIsAuthenticatedNostromoBackend -> ControlDecision.AUTH_REQUIRED
+                !request.deviceOnline -> ControlDecision.OWNER_UNAVAILABLE
+                !request.outboundTelemetryConsent -> ControlDecision.DENY
+                // These booleans express caller intent only; no authenticated projection route is wired.
+                else -> ControlDecision.OWNER_UNAVAILABLE
+            }
+        } else {
+            when {
+                contract.risk == DeviceOperationRisk.READ_ONLY -> ControlDecision.ALLOW_R0_LOCAL
+                !request.userInitiated -> ControlDecision.DENY
+                !request.nativePermissionGranted -> ControlDecision.REQUIRE_LOCAL_PERMISSION
+                // In this SOURCE-only module no action can proceed to writes even after the user
+                // clicks yes. Executor must bind resource/hash/identity/grant and perform readback.
+                contract.risk == DeviceOperationRisk.MATERIAL_WRITE -> ControlDecision.REQUIRE_EXPLICIT_APPROVAL
+                else -> ControlDecision.ALLOW_R0_LOCAL
+            }
         }
-
-        if (contract.risk == DeviceOperationRisk.READ_ONLY) return ControlDecision.ALLOW_R0_LOCAL
-        if (!request.userInitiated) return ControlDecision.DENY
-        if (!request.nativePermissionGranted) return ControlDecision.REQUIRE_LOCAL_PERMISSION
-        // In this SOURCE-only module no action can proceed to writes even after the user
-        // clicks yes. Executor must bind resource/hash/identity/grant and perform readback.
-        if (contract.risk == DeviceOperationRisk.MATERIAL_WRITE) return ControlDecision.REQUIRE_EXPLICIT_APPROVAL
-        return ControlDecision.ALLOW_R0_LOCAL
     }
 }
