@@ -57,15 +57,15 @@ class DeviceControlPolicyTest {
 
     @Test fun remoteTargetsCannotDirectlyControlIPhoneOrBypassNostromo() {
         for (target in listOf(TargetSystem.MANOJOS3, TargetSystem.ORACULO, TargetSystem.VX13)) {
-            assertEquals(ControlDecision.DENY, IOSDevicePolicy.decide(DeviceActionRequest(
+            assertEquals(ControlDecision.AUTH_REQUIRED, IOSDevicePolicy.decide(DeviceActionRequest(
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true
             )))
-            assertEquals(ControlDecision.ALLOW_R0_LOCAL, IOSDevicePolicy.decide(DeviceActionRequest(
+            assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(DeviceActionRequest(
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true,
                 destinationIsAuthenticatedNostromoBackend = true,
                 outboundTelemetryConsent = true
             )))
-            assertEquals(ControlDecision.DENY, IOSDevicePolicy.decide(DeviceActionRequest(
+            assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(DeviceActionRequest(
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true,
                 destinationIsAuthenticatedNostromoBackend = true,
                 attemptsMaterialEffectOnRemoteSystem = true
@@ -85,7 +85,7 @@ class DeviceControlPolicyTest {
             DeviceCapability.BATTERY_PERCENT, target = TargetSystem.ORACULO,
             deviceOnline = true, destinationIsAuthenticatedNostromoBackend = true,
         )))
-        assertEquals(ControlDecision.ALLOW_R0_LOCAL, IOSDevicePolicy.decide(DeviceActionRequest(
+        assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(DeviceActionRequest(
             DeviceCapability.BATTERY_PERCENT, target = TargetSystem.ORACULO,
             deviceOnline = true, destinationIsAuthenticatedNostromoBackend = true,
             outboundTelemetryConsent = true,
@@ -108,10 +108,24 @@ class DeviceControlPolicyTest {
             DeviceCapability.BATTERY_PERCENT, transmitsTelemetryOffDevice = true,
             deviceOnline = true, destinationIsAuthenticatedNostromoBackend = true,
         )))
-        assertEquals(ControlDecision.ALLOW_R0_LOCAL, IOSDevicePolicy.decide(DeviceActionRequest(
+        assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(DeviceActionRequest(
             DeviceCapability.BATTERY_PERCENT, transmitsTelemetryOffDevice = true,
             deviceOnline = true, destinationIsAuthenticatedNostromoBackend = true,
             outboundTelemetryConsent = true
         )))
+    }
+
+    @Test fun remoteReadCannotBecomeLocalAllowFromCallerSuppliedFlags() {
+        val request = DeviceActionRequest(
+            DeviceCapability.BATTERY_PERCENT,
+            target = TargetSystem.VX13,
+            deviceOnline = true,
+            destinationIsAuthenticatedNostromoBackend = true,
+            outboundTelemetryConsent = true,
+        )
+        assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(request))
+        assertEquals(ControlDecision.ALLOW_R0_LOCAL, IOSDevicePolicy.decide(
+            DeviceActionRequest(DeviceCapability.BATTERY_PERCENT)
+        ))
     }
 }

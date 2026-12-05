@@ -87,7 +87,10 @@ internal object IOSDeviceCatalog {
 }
 
 internal enum class TargetSystem { NOSTROMO, MANOJOS3, ORACULO, VX13 }
-internal enum class ControlDecision { ALLOW_R0_LOCAL, REQUIRE_LOCAL_PERMISSION, REQUIRE_EXPLICIT_APPROVAL, DENY }
+internal enum class ControlDecision {
+    ALLOW_R0_LOCAL, REQUIRE_LOCAL_PERMISSION, REQUIRE_EXPLICIT_APPROVAL,
+    OWNER_UNAVAILABLE, AUTH_REQUIRED, DENY
+}
 internal data class DeviceActionRequest(
     val capability: DeviceCapability,
     val target: TargetSystem = TargetSystem.NOSTROMO,
@@ -106,19 +109,29 @@ internal data class DeviceActionRequest(
 internal object IOSDevicePolicy {
     fun decide(request: DeviceActionRequest): ControlDecision {
         val contract = IOSDeviceCatalog.get(request.capability)
-        // Apple required-reason API 85F4.1 permits displaying storage on this device,
-        // not uploading disk-capacity information to a remote backend over the Internet.
-        val forbidden = !contract.wiredInCurrentBuild ||
+        if (!contract.wiredInCurrentBuild ||
             contract.risk == DeviceOperationRisk.UNSUPPORTED ||
             contract.state == FeatureState.NOT_AVAILABLE_TO_APP ||
-            request.attemptsMaterialEffectOnRemoteSystem ||
-            (request.transmitsTelemetryOffDevice &&
-                request.capability in setOf(DeviceCapability.VOLUME_CAPACITY, DeviceCapability.APP_CACHE_USAGE)) ||
-            ((request.target != TargetSystem.NOSTROMO || request.transmitsTelemetryOffDevice) &&
-                (!request.deviceOnline || !request.destinationIsAuthenticatedNostromoBackend ||
-                    !request.outboundTelemetryConsent)) ||
             (contract.foregroundOnly && !request.appForeground)
-        if (forbidden) return ControlDecision.DENY
+        ) return ControlDecision.DENY
+
+        // Apple required-reason API 85F4.1 permits displaying storage on this device,
+        // not uploading disk-capacity information to a remote backend over the Internet.
+        if (request.transmitsTelemetryOffDevice &&
+            request.capability in setOf(DeviceCapability.VOLUME_CAPACITY, DeviceCapability.APP_CACHE_USAGE)
+        ) return ControlDecision.DENY
+
+        if (request.attemptsMaterialEffectOnRemoteSystem) return ControlDecision.OWNER_UNAVAILABLE
+
+        val requestsRemoteAccess = request.target != TargetSystem.NOSTROMO || request.transmitsTelemetryOffDevice
+        if (requestsRemoteAccess) {
+            if (!request.destinationIsAuthenticatedNostromoBackend) return ControlDecision.AUTH_REQUIRED
+            if (!request.deviceOnline) return ControlDecision.OWNER_UNAVAILABLE
+            if (!request.outboundTelemetryConsent) return ControlDecision.DENY
+            // These booleans express caller intent only; no authenticated projection route is wired.
+            return ControlDecision.OWNER_UNAVAILABLE
+        }
+
         if (contract.risk == DeviceOperationRisk.READ_ONLY) return ControlDecision.ALLOW_R0_LOCAL
         if (!request.userInitiated) return ControlDecision.DENY
         if (!request.nativePermissionGranted) return ControlDecision.REQUIRE_LOCAL_PERMISSION
