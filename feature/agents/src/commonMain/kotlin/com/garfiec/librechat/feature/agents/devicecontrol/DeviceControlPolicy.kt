@@ -86,7 +86,7 @@ internal object IOSDeviceCatalog {
     )
 }
 
-internal enum class TargetSystem { NOSTROMO, MANOJOS3, ORACULO, VX13 }
+internal enum class TargetSystem { NOSTROMO, MANOJOS_VX, ORACULO, VX13 }
 internal enum class ControlDecision {
     ALLOW_R0_LOCAL, REQUIRE_LOCAL_PERMISSION, REQUIRE_EXPLICIT_APPROVAL,
     OWNER_UNAVAILABLE, AUTH_REQUIRED, DENY
@@ -125,13 +125,13 @@ internal object IOSDevicePolicy {
             return ControlDecision.DENY
         }
 
-        if (request.attemptsMaterialEffectOnRemoteSystem) return ControlDecision.OWNER_UNAVAILABLE
-
-        val requestsRemoteAccess = request.target != TargetSystem.NOSTROMO || request.transmitsTelemetryOffDevice
+        val requestsRemoteAccess = request.target != TargetSystem.NOSTROMO ||
+            request.transmitsTelemetryOffDevice || request.attemptsMaterialEffectOnRemoteSystem
         return if (requestsRemoteAccess) {
             when {
                 !request.destinationIsAuthenticatedNostromoBackend -> ControlDecision.AUTH_REQUIRED
                 !request.deviceOnline -> ControlDecision.OWNER_UNAVAILABLE
+                request.attemptsMaterialEffectOnRemoteSystem -> ControlDecision.OWNER_UNAVAILABLE
                 !request.outboundTelemetryConsent -> ControlDecision.DENY
                 // These booleans express caller intent only; no authenticated projection route is wired.
                 else -> ControlDecision.OWNER_UNAVAILABLE

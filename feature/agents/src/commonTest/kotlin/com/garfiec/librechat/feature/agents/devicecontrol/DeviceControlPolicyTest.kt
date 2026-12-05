@@ -56,7 +56,7 @@ class DeviceControlPolicyTest {
     }
 
     @Test fun remoteTargetsCannotDirectlyControlIPhoneOrBypassNostromo() {
-        for (target in listOf(TargetSystem.MANOJOS3, TargetSystem.ORACULO, TargetSystem.VX13)) {
+        for (target in listOf(TargetSystem.MANOJOS_VX, TargetSystem.ORACULO, TargetSystem.VX13)) {
             assertEquals(ControlDecision.AUTH_REQUIRED, IOSDevicePolicy.decide(DeviceActionRequest(
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true
             )))
@@ -64,6 +64,10 @@ class DeviceControlPolicyTest {
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true,
                 destinationIsAuthenticatedNostromoBackend = true,
                 outboundTelemetryConsent = true
+            )))
+            assertEquals(ControlDecision.AUTH_REQUIRED, IOSDevicePolicy.decide(DeviceActionRequest(
+                DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true,
+                attemptsMaterialEffectOnRemoteSystem = true
             )))
             assertEquals(ControlDecision.OWNER_UNAVAILABLE, IOSDevicePolicy.decide(DeviceActionRequest(
                 DeviceCapability.BATTERY_PERCENT, target = target, deviceOnline = true,

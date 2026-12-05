@@ -118,7 +118,7 @@ internal fun DeviceControlDashboardScreen(
                 }
             }
             item {
-                Text("MANOJOS3 · ORÁCULO · VX13", style = MaterialTheme.typography.titleMedium)
+                Text("NOSTROMO · MANOJOS VX · VX13", style = MaterialTheme.typography.titleMedium)
                 Text("Conexiones futuras solo mediante NOSTROMO autenticado. Sin acceso directo ni ejecución material.")
             }
         }
