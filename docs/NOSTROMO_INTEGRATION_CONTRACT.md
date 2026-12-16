@@ -40,3 +40,9 @@ Each view must:
 ## Shared server contract
 
 The canonical architecture, data context order, OAuth scopes, connector boundaries, resource lifecycle, and local installation plan live in the private LibreChat VX repository at docs/NOSTROMO_WEB_MOBILE_CANONICAL_INTEGRATION_20261123.md. This mobile document defines only the client boundary and acceptance contract; the private server remains the single authority.
+
+## Installation artifacts
+
+CI uploads the NOSTROMO Android debug APK, its SHA-256 and signature verification. Verify `SHA256SUMS` before installation. Its package ID is `com.garfiec.librechat.nostromo.debug`. Check `adb shell pm list packages` for an existing installation before using `adb install app-nostromo-debug.apk`. Updates require the same package ID and signing key. Keep existing application data when updating.
+
+The manually dispatched iOS workflow packages an unsigned device IPA with bundle ID `com.garfiec.librechat.ios.nostromo`. Verify its SHA-256 and use an authorized Apple signing and provisioning identity before installing it on a device. The unsigned IPA alone cannot be installed on a standard iPhone. Device login and cross-client continuity require separate authenticated acceptance.

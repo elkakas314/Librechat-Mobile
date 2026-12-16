@@ -47,6 +47,7 @@ jobs:
             build \
             CODE_SIGNING_ALLOWED=NO \
             APP_DISPLAY_NAME=NOSTROMO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.garfiec.librechat.ios.nostromo \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=YES
           test -d "$DERIVED_DATA/Build/Products/Debug-iphoneos/iosApp.app"
@@ -67,6 +68,7 @@ jobs:
             grep -qx 'Payload/iosApp.app/Info.plist'
           bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
             "$PACKAGE_DIR/Payload/iosApp.app/Info.plist")"
+          test "$bundle_id" = com.garfiec.librechat.ios.nostromo
           min_ios="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' \
             "$PACKAGE_DIR/Payload/iosApp.app/Info.plist")"
           display_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' \
