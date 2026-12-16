@@ -46,6 +46,7 @@ final class ShortcutHostController: UIViewController {
         content.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(content.view)
         content.didMove(toParent: self)
+        #if !NOSTROMO_LEGACY_SDK
         if #available(iOS 27.1, *) {
             let traits: [UITrait] = UITraitCollection.systemTraitsAffectingVerticalBarEdge
             registerForTraitChanges(traits) { (controller: ShortcutHostController, _: UITraitCollection) in
@@ -58,6 +59,7 @@ final class ShortcutHostController: UIViewController {
                 self?.view.setNeedsLayout()
             })
         }
+        #endif
     }
 
     override func viewDidLayoutSubviews() {
@@ -68,6 +70,7 @@ final class ShortcutHostController: UIViewController {
     /// Hands Compose the vertical bar column, the system zone at its top and the active fold
     /// (`LocalWindowFeatures`). Before iOS 27.1 it reports nothing, so Compose keeps its defaults.
     private func pushWindowFeatures() {
+        #if !NOSTROMO_LEGACY_SDK
         guard #available(iOS 27.1, *) else { return }
         let bounds = view.bounds
         let insets = view.safeAreaInsets
@@ -96,6 +99,7 @@ final class ShortcutHostController: UIViewController {
             foldMarginBottom: Double(fold?.margins.bottom ?? 0),
             foldMarginRight: Double(fold?.margins.right ?? 0)
         )
+        #endif
     }
 
     // Forward the status bar, home indicator and rotation to the Compose controller, or wrapping it loses them.
