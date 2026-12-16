@@ -73,6 +73,7 @@ internal fun NostromoHubScreen(
     onOpenAgent: (String) -> Unit,
     onStartChatWithPrompt: (agentId: String, prompt: String) -> Unit,
     onOpenDeviceControl: () -> Unit,
+    onOpenConversation: (String) -> Unit,
 ) {
     val repository: AgentRepository = koinInject()
     var refreshGeneration by remember { mutableIntStateOf(0) }
@@ -115,6 +116,7 @@ internal fun NostromoHubScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.nostromo_device_control))
             }
+            NostromoConversationEvidence(onOpenConversation)
             when (val current = state) {
                 ScreenState.Loading -> Text(stringResource(Res.string.nostromo_refresh))
                 is ScreenState.Failed -> Text(

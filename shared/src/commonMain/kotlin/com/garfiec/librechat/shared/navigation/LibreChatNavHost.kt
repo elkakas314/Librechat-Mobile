@@ -933,6 +933,7 @@ fun MainNavDisplay(
                 },
             )
             agentsEntries(
+                onOpenConversation = { navigator.navigateToChat(it) },
                 onNavigate = { navigator.navigate(it) },
                 onBack = { navigator.goBack() },
                 onReplace = { route, replacement -> navigator.replace(route, replacement) },

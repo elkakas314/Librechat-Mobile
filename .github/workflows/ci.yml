@@ -116,7 +116,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.4.1
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleFossDebug :app:assembleNostromoDebug
+
+      - name: Verify NOSTROMO debug APK
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+          tools="${ANDROID_HOME}/build-tools"
+          signer=$(find "$tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk" > app/build/nostromo-signature.txt
+          (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > SHA256SUMS)
+
+      - name: Upload NOSTROMO debug APK and verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: nostromo-android-debug-${{ github.event.pull_request.number || github.sha }}
+          path: |
+            app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+            app/build/outputs/apk/nostromo/debug/SHA256SUMS
+            app/build/nostromo-signature.txt
+          retention-days: 7
+          if-no-files-found: error
 
       # Compile-only gate for the instrumented tests (they execute on a local emulator via
       # connectedDebugAndroidTest, never in CI). Scoped to the modules named on purpose: a

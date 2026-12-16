@@ -4,6 +4,7 @@ import com.garfiec.librechat.core.common.AppInfo
 import com.garfiec.librechat.core.common.di.KoinQualifiers
 import com.garfiec.librechat.core.common.identity.ActiveAccountProvider
 import com.garfiec.librechat.core.network.api.AgentToolsApi
+import com.garfiec.librechat.core.network.api.NostromoObjectivesApi
 import com.garfiec.librechat.core.network.api.AgentsApi
 import com.garfiec.librechat.core.network.api.ApiKeysApi
 import com.garfiec.librechat.core.network.api.AuthApi
@@ -234,6 +235,7 @@ val networkModule = module {
     }
 
     // API services
+    singleOf(::NostromoObjectivesApi)
     singleOf(::AgentsApi)
     singleOf(::AgentToolsApi)
     singleOf(::ApiKeysApi)

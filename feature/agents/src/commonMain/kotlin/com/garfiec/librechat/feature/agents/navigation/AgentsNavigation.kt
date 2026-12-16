@@ -34,6 +34,7 @@ fun EntryProviderScope<NavKey>.agentsEntries(
     /** Removes a screen that closes itself, wherever it sits, without popping whatever is on top. */
     onRemove: (NavKey) -> Unit,
     onPopWhile: ((NavKey) -> Boolean) -> Unit,
+    onOpenConversation: (String) -> Unit,
     onStartChat: (String) -> Unit,
     onStartChatWithPrompt: (agentId: String, prompt: String) -> Unit,
 ) {
@@ -42,6 +43,7 @@ fun EntryProviderScope<NavKey>.agentsEntries(
             onBack = onBack,
             onOpenAgent = { onNavigate(AgentDetail(it)) },
             onStartChatWithPrompt = onStartChatWithPrompt,
+            onOpenConversation = onOpenConversation,
             onOpenDeviceControl = { onNavigate(NostromoDeviceControl) },
         )
     }
