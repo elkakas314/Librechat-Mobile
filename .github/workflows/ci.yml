@@ -149,7 +149,9 @@ jobs:
       # The device half of this check runs locally on a no-GMS emulator; the manifest half is
       # cheap enough for every PR.
       - name: Check speech <queries> in the merged manifests
-        run: python3 -I scripts/verify-speech-services.py --manifest-only
+        run: |
+          ./gradlew :app:processPlayDebugManifest :app:processNostromoDebugManifest
+          python3 -I scripts/verify-speech-services.py --manifest-only
 
       - name: Upload debug APK
         id: upload_apk
