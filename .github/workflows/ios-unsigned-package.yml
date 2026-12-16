@@ -46,6 +46,7 @@ jobs:
             -derivedDataPath "$DERIVED_DATA" \
             build \
             CODE_SIGNING_ALLOWED=NO \
+            APP_DISPLAY_NAME=NOSTROMO \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=YES
           test -d "$DERIVED_DATA/Build/Products/Debug-iphoneos/iosApp.app"
@@ -68,6 +69,9 @@ jobs:
             "$PACKAGE_DIR/Payload/iosApp.app/Info.plist")"
           min_ios="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' \
             "$PACKAGE_DIR/Payload/iosApp.app/Info.plist")"
+          display_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' \
+            "$PACKAGE_DIR/Payload/iosApp.app/Info.plist")"
+          test "$display_name" = NOSTROMO
           {
             printf 'source_sha=%s\n' "$SOURCE_SHA"
             printf 'bundle_id=%s\n' "$bundle_id"
