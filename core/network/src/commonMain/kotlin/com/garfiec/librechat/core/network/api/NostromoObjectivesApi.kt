@@ -21,6 +21,9 @@ class NostromoObjectivesApi(private val client: HttpClient) {
 
 fun isNostromoConversationId(value: String): Boolean =
     value.length == 36 && value.withIndex().all { (i, c) ->
-        if (i in listOf(8, 13, 18, 23)) c == '-'
-        else c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+        if (i in listOf(8, 13, 18, 23)) {
+            c == '-'
+        } else {
+            c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+        }
     }

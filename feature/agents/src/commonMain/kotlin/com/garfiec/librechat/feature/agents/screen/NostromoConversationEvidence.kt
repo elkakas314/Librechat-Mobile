@@ -7,8 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,8 +27,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import org.koin.compose.koinInject
 
-internal data class NostromoReceiptView(val reference: String, val capability: String, val outcome: String, val settled: Boolean)
+internal data class NostromoReceiptView(
+    val reference: String, val capability: String, val outcome: String, val settled: Boolean,
+)
 
+@Suppress("ReturnCount")
 internal fun projectNostromoReceipts(payload: JsonObject, conversationId: String): List<NostromoReceiptView>? {
     fun primitive(key: String) = payload[key] as? JsonPrimitive
     if (primitive("status")?.content != "READ_OK" ||
@@ -44,7 +47,10 @@ internal fun projectNostromoReceipts(payload: JsonObject, conversationId: String
         val outcome = string("outcome") ?: return null
         if (!Regex("nostromo-receipt:[a-f0-9]{64}").matches(ref) ||
             !Regex("nostromo_[a-z0-9_]{1,80}").matches(capability) ||
-            outcome !in setOf("VERIFIED", "FAILED", "UNKNOWN_OUTCOME", "EXECUTED_UNVERIFIED")) return null
+            outcome !in setOf("VERIFIED", "FAILED", "UNKNOWN_OUTCOME", "EXECUTED_UNVERIFIED")
+        ) {
+            return null
+        }
         NostromoReceiptView(ref, capability, outcome, (row["settled"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 }
@@ -83,10 +89,16 @@ private fun AccountConversationEvidence(onOpenConversation: (String) -> Unit) {
     LaunchedEffect(selected) {
         val id = selected ?: return@LaunchedEffect
         receipts = null; error = false; loading = true
-        try { receipts = projectNostromoReceipts(objectives.receipts(id), id); if (receipts == null) error = true }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
-        finally { loading = false }
+        try {
+            receipts = projectNostromoReceipts(objectives.receipts(id), id)
+            if (receipts == null) error = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        } finally {
+            loading = false
+        }
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {

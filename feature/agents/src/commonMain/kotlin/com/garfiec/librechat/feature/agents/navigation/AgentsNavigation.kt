@@ -26,6 +26,7 @@ import kotlinx.serialization.modules.subclass
 
 @Serializable data class AgentEditorEdit(val agentId: String) : AgentsRoute
 
+@Suppress("LongParameterList") // Existing navigation callbacks and the conversation handoff.
 fun EntryProviderScope<NavKey>.agentsEntries(
     onNavigate: (NavKey) -> Unit,
     onBack: () -> Unit,
