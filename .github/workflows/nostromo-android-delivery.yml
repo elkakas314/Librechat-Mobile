@@ -1,0 +1,49 @@
+name: NOSTROMO Android delivery
+on:
+  push:
+    branches: [codex/nostromo-android-delivery-20261217]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 77ffaa146e7a140a1587ee7e37e5d7af63f59ddd
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Build NOSTROMO debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleNostromoDebug 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"; then
+              exit 0
+            fi
+            if ! grep -q 'Received status code 429' "$RUNNER_TEMP/gradle-build.log" || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+      - name: Verify APK and source
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = 77ffaa146e7a140a1587ee7e37e5d7af63f59ddd
+          apk=app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+          signer=$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk" > app/build/nostromo-signature.txt
+          (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nostromo-android-delivery-77ffaa1
+          path: |
+            app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+            app/build/outputs/apk/nostromo/debug/SHA256SUMS
+            app/build/nostromo-signature.txt
+          retention-days: 7
+          if-no-files-found: error
