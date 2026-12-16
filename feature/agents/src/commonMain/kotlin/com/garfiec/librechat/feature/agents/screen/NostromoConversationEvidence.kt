@@ -36,7 +36,10 @@ internal fun projectNostromoReceipts(payload: JsonObject, conversationId: String
     fun primitive(key: String) = payload[key] as? JsonPrimitive
     if (primitive("status")?.content != "READ_OK" ||
         primitive("authority")?.booleanOrNull != false ||
-        primitive("conversationId")?.content != conversationId) return null
+        primitive("conversationId")?.content != conversationId
+    ) {
+        return null
+    }
     val items = payload["items"] as? kotlinx.serialization.json.JsonArray ?: return null
     if (items.size > 64) return null
     return items.map { item ->
@@ -82,9 +85,13 @@ private fun AccountConversationEvidence(onOpenConversation: (String) -> Unit) {
                 val id = c.conversationId ?: return@mapNotNull null
                 if (!isNostromoConversationId(id)) null else id to (c.title ?: id)
             }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
-        finally { loading = false }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        } finally {
+            loading = false
+        }
     }
     LaunchedEffect(selected) {
         val id = selected ?: return@LaunchedEffect
@@ -106,8 +113,10 @@ private fun AccountConversationEvidence(onOpenConversation: (String) -> Unit) {
             AdaptiveOutlinedButton(onClick = { refresh++ }) { Text("Actualizar conversaciones") }
             if (loading) Text("Consultando el servidor…")
             if (error) Text("Lectura no disponible. Comprueba la sesión y la conexión.")
-            if (selected == null) choices.forEach { (id, title) ->
-                AdaptiveOutlinedButton(onClick = { selected = id }) { Text(title) }
+            if (selected == null) {
+                choices.forEach { (id, title) ->
+                    AdaptiveOutlinedButton(onClick = { selected = id }) { Text(title) }
+                }
             }
             selected?.let { id ->
                 AdaptiveButton(onClick = { onOpenConversation(id) }) { Text("Abrir el mismo chat") }
