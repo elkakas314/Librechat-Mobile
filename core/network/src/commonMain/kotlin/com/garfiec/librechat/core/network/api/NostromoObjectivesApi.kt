@@ -19,6 +19,18 @@ import kotlinx.serialization.json.JsonObject
 
 /** Uses the existing account-scoped LibreChat client and its switch barrier. */
 class NostromoObjectivesApi(private val client: HttpClient, private val server: ServerUrlProvider) {
+    suspend fun hostResources(): JsonObject = readProjection(listOf("siwc", "resources", "readback"))
+
+    suspend fun providerLifecycle(): JsonObject = readProjection(listOf("siwc", "lifecycle"))
+
+    private suspend fun readProjection(route: List<String>): JsonObject {
+        val response = client.get {
+            url { path(*(listOf("api", "nostromo") + route).toTypedArray()) }
+        }
+        check(response.status.isSuccess()) { "NOSTROMO_READBACK_UNAVAILABLE" }
+        return response.body()
+    }
+
     suspend fun agreement(conversationId: String): JsonObject {
         require(isNostromoConversationId(conversationId))
         val response = client.get {

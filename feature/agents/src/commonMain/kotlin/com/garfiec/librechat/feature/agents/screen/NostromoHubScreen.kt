@@ -117,6 +117,7 @@ internal fun NostromoHubScreen(
                 Text(stringResource(Res.string.nostromo_device_control))
             }
             NostromoConversationEvidence(onOpenConversation)
+            NostromoHostStatusView()
             when (val current = state) {
                 ScreenState.Loading -> Text(stringResource(Res.string.nostromo_refresh))
                 is ScreenState.Failed -> Text(
