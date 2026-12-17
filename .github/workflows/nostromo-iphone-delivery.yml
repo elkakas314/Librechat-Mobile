@@ -12,7 +12,7 @@ jobs:
   ios-unsigned-package:
     name: Build unsigned iPhone IPA
     # Standard public runner. Keep the Xcode 27 compatibility jobs in ci.yml.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - name: Checkout exact mobile source
