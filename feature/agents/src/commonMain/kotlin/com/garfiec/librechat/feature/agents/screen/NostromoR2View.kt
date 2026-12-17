@@ -112,7 +112,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
     var args by remember(conversation) { mutableStateOf<R2Arguments?>(null) }
     var confirmed by remember(conversation) { mutableStateOf(false) }
     var busy by remember(conversation) { mutableStateOf(false) }
-    var uncertain by remember(conversation) { mutableStateOf(false) }
+    var attemptedMessages by remember(conversation) { mutableStateOf(emptySet<String>()) }
     var status by remember(conversation) { mutableStateOf<String?>(null) }
     LaunchedEffect(conversation, generation, agreementRevision) {
         args = null
@@ -139,6 +139,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
         Text("Operación R2")
         status?.let { Text(it) }
         val turn = source
+        val uncertain = wasAttempted(attemptedMessages, turn?.message)
         val plan = agreement
         if (turn != null && plan != null && !uncertain &&
             plan.objective != turn.objective) {
@@ -190,22 +191,22 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                 if (confirmed && !uncertain) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
                     if (presentation.expiresAt <= Clock.System.now().toEpochMilliseconds()) {
                         status = "La autorización caducó. Consulta el resultado sin ejecutar."
-                        uncertain = true
+                        attemptedMessages = attemptedMessages + turn.message
                         return@runStep
                     }
-                    uncertain = true
+                    attemptedMessages = attemptedMessages + turn.message
                     val r = api.r2Step(conversation, "execute", turn.message, version, hash)
                     val result = projectR2Execution(r, turn.directory == null)
                     status = result.message
                     // The server denies this case before the durable dispatch claim.
                     // All other failures remain uncertain and cannot be re-executed.
-                    if (result.approvalRequired) uncertain = false
+                    if (result.approvalRequired) attemptedMessages = attemptedMessages - turn.message
                 } }) { Text("Ejecutar R2 autorizado") }
             }
             if (uncertain || plan.phase == "AGREED") AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
-                uncertain = true
+                attemptedMessages = attemptedMessages + turn.message
                 val r = api.r2Step(conversation, "recover", turn.message, version, hash)
-                status = "Recuperación: ${(r["status"] as? JsonPrimitive)?.content ?: "UNKNOWN"} · ${(r["receiptRef"] as? JsonPrimitive)?.content.orEmpty()}"
+                status = projectR2Execution(r, turn.directory == null).message
             } }) { Text("Recuperar sin ejecutar") }
         }
         AdaptiveOutlinedButton(enabled = !busy, onClick = { generation++ }) { Text("Actualizar operación") }

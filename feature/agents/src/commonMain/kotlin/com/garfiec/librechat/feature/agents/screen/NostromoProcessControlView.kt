@@ -25,6 +25,10 @@ import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlinx.serialization.json.longOrNull
 
+/** An uncertain dispatch stays locked for its own user turn. A later turn
+ * may prepare a distinct operation under the server's agreement gate. */
+internal fun wasAttempted(messages: Set<String>, message: String?) = message != null && message in messages
+
 internal data class ProcessControl(val message: String, val action: String, val job: String) {
     val objective: String get() = (if (action == "pause") "Pausar" else "Reanudar") + " tarea NOSTROMO $job"
     val hash: String get() = """{"action":"$action","jobId":"$job"}""".encodeUtf8().sha256().hex()
@@ -66,7 +70,7 @@ internal fun NostromoProcessControlView(conversation: String, revision: Int?, on
     var plan by remember(conversation) { mutableStateOf<NostromoAgreementViewData?>(null) }
     var ref by remember(conversation) { mutableStateOf<String?>(null) }
     var busy by remember(conversation) { mutableStateOf(false) }
-    var attempted by remember(conversation) { mutableStateOf(false) }
+    var attemptedMessages by remember(conversation) { mutableStateOf(emptySet<String>()) }
     var result by remember(conversation) { mutableStateOf<String?>(null) }
     LaunchedEffect(conversation, revision, generation) {
         control = null
@@ -90,6 +94,7 @@ internal fun NostromoProcessControlView(conversation: String, revision: Int?, on
     }
     val c = control ?: return
     val p = plan ?: return
+    val attempted = wasAttempted(attemptedMessages, c.message)
     val bound = p.sourceMessage == c.message && p.objective == c.objective &&
         p.risk == "R2" && p.argumentHash == c.hash
     Column {
@@ -136,7 +141,7 @@ internal fun NostromoProcessControlView(conversation: String, revision: Int?, on
                         (r["presentationRef"] as? JsonPrimitive)?.content != presentation) {
                         result = "Confirmación rechazada."
                     } else {
-                        attempted = true
+                        attemptedMessages = attemptedMessages + c.message
                         val outcome = api.controlStep(conversation, "execute", c.message, version, hash)
                         val receipt = (outcome["receiptRef"] as? JsonPrimitive)?.content
                         result = if ((outcome["authority"] as? JsonPrimitive)?.booleanOrNull == false &&
@@ -148,7 +153,7 @@ internal fun NostromoProcessControlView(conversation: String, revision: Int?, on
             }
             if (p.phase == "AGREED") {
                 AdaptiveOutlinedButton(enabled = !busy, onClick = { step {
-                    attempted = true
+                    attemptedMessages = attemptedMessages + c.message
                     val r = api.controlStep(conversation, "recover", c.message, version, hash)
                     val receipt = (r["receiptRef"] as? JsonPrimitive)?.content
                     result = if ((r["authority"] as? JsonPrimitive)?.booleanOrNull == false &&

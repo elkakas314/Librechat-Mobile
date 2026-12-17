@@ -55,6 +55,15 @@ class NostromoR2ViewTest {
 
 
     @Test
+    fun uncertainControlLocksOnlyItsOwnTurn() {
+        val attempted = setOf("pause-message")
+        assertTrue(wasAttempted(attempted, "pause-message"))
+        assertFalse(wasAttempted(attempted, "resume-message"))
+        assertFalse(wasAttempted(attempted, null))
+        assertTrue(wasAttempted(attempted + "resume-message", "pause-message"))
+    }
+
+    @Test
     fun onlyPreDispatchCanaryDenialAllowsPhysicalApproval() {
         fun response(status: String, reason: String, authority: Boolean = false) =
             Json.parseToJsonElement("""{"status":"$status","reason":"$reason","authority":$authority,"retrySafe":false}""").jsonObject
