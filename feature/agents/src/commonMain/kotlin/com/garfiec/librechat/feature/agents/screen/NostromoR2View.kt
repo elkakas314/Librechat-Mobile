@@ -28,8 +28,12 @@ import kotlinx.serialization.json.longOrNull
 
 internal data class R2Arguments(val ref: String, val hash: String, val display: String, val expiresAt: Long)
 
-/** Accept only the fixed directory contract exposed by the server. */
-internal fun projectR2Arguments(json: JsonObject, name: String): R2Arguments? {
+internal data class R2Request(val message: String, val directory: String?) {
+    val objective: String get() = directory?.let { "Crear directorio NOSTROMO $it" } ?: "Iniciar canario C39 NOSTROMO"
+}
+
+/** Accept only the fixed directory or physical-canary contract exposed by the server. */
+internal fun projectR2Arguments(json: JsonObject, name: String?): R2Arguments? {
     fun str(obj: JsonObject, key: String) = (obj[key] as? JsonPrimitive)?.content
     if ((json["ok"] as? JsonPrimitive)?.booleanOrNull != true ||
         (json["authority"] as? JsonPrimitive)?.booleanOrNull != false ||
@@ -42,8 +46,11 @@ internal fun projectR2Arguments(json: JsonObject, name: String): R2Arguments? {
     if (args.keys != setOf("argv", "cwd", "timeout_s", "max_output")) return null
     val argv = (args["argv"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content } ?: return null
     val cwd = str(args, "cwd") ?: return null
-    if (argv != listOf("mkdir", name) || !cwd.startsWith("/") ||
-        str(args, "timeout_s") != "10" || str(args, "max_output") != "256") return null
+    val expectedArgv = if (name == null) listOf("/usr/bin/sleep", "120") else listOf("mkdir", name)
+    val expectedTimeout = if (name == null) "120" else "10"
+    if (argv != expectedArgv || !cwd.startsWith("/") ||
+        (name == null && cwd != "/home/elkakas314/librechat/vx") ||
+        str(args, "timeout_s") != expectedTimeout || str(args, "max_output") != "256") return null
     // The host hashes JSON with lexicographically sorted object keys.
     val canonical = "{" + args.keys.sorted().joinToString(",") { key ->
         "${JsonPrimitive(key)}:${args.getValue(key)}"
@@ -51,16 +58,17 @@ internal fun projectR2Arguments(json: JsonObject, name: String): R2Arguments? {
     if (canonical.encodeUtf8().sha256().hex() != hash) return null
     val expiresAt = (json["expiresAtMs"] as? JsonPrimitive)?.longOrNull ?: return null
     if (expiresAt <= Clock.System.now().toEpochMilliseconds()) return null
-    return R2Arguments(ref, hash, "${args.getValue("argv")} · $cwd · 10 s · 256 B", expiresAt)
+    return R2Arguments(ref, hash, "${args.getValue("argv")} · $cwd · $expectedTimeout s · 256 B", expiresAt)
 }
 
-internal fun r2DirectoryName(messages: List<Message>, conversation: String): Pair<String, String>? {
+internal fun r2Request(messages: List<Message>, conversation: String): R2Request? {
     val latest = latestNostromoUserMessage(messages, conversation) ?: return null
     if (!isNostromoConversationId(latest.messageId) || latest.isUserSubmitted == false ||
         !latest.files.isNullOrEmpty() || !latest.attachments.isNullOrEmpty()) return null
+    if (latest.text == "iniciar canario c39 nostromo") return R2Request(latest.messageId, null)
     val match = Regex("^crear directorio nostromo ([A-Za-z0-9][A-Za-z0-9_-]{0,63})$", RegexOption.IGNORE_CASE)
         .matchEntire(latest.text) ?: return null
-    return latest.messageId to match.groupValues[1]
+    return R2Request(latest.messageId, match.groupValues[1])
 }
 
 /** Message timestamps are ISO strings from LibreChat. Reject ambiguous latest turns. */
@@ -79,7 +87,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
     val messages: MessagesApi = koinInject()
     val scope = rememberCoroutineScope()
     var generation by remember(conversation) { mutableIntStateOf(0) }
-    var source by remember(conversation) { mutableStateOf<Pair<String, String>?>(null) }
+    var source by remember(conversation) { mutableStateOf<R2Request?>(null) }
     var agreement by remember(conversation) { mutableStateOf<NostromoAgreementViewData?>(null) }
     var args by remember(conversation) { mutableStateOf<R2Arguments?>(null) }
     var confirmed by remember(conversation) { mutableStateOf(false) }
@@ -92,7 +100,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
         source = null
         agreement = null
         try {
-            source = r2DirectoryName(messages.getMessagesOnce(conversation), conversation)
+            source = r2Request(messages.getMessagesOnce(conversation), conversation)
             agreement = projectNostromoAgreement(api.agreement(conversation), conversation)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { status = "Acuerdo no disponible." }
@@ -113,10 +121,10 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
         val turn = source
         val plan = agreement
         if (turn != null && plan != null && !uncertain &&
-            plan.objective != "Crear directorio NOSTROMO ${turn.second}") {
-            Text("Solicitud de directorio: ${turn.second}")
+            plan.objective != turn.objective) {
+            Text("Solicitud: ${turn.objective}")
             AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
-                val r = api.previewR2(conversation, turn.first, plan.revision)
+                val r = api.previewR2(conversation, turn.message, plan.revision)
                 if ((r["ok"] as? JsonPrimitive)?.booleanOrNull == true &&
                     (r["phase"] as? JsonPrimitive)?.content == "PREVIEWED") {
                     agreement = projectNostromoAgreement(api.agreement(conversation), conversation)
@@ -125,15 +133,15 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                 } else status = "Vista previa rechazada."
             } }) { Text("Preparar acuerdo R2") }
         }
-        if (turn != null && plan != null && plan.sourceMessage == turn.first && plan.risk == "R2" &&
-            plan.objective == "Crear directorio NOSTROMO ${turn.second}" && plan.version != null && plan.hash != null) {
+        if (turn != null && plan != null && plan.sourceMessage == turn.message && plan.risk == "R2" &&
+            plan.objective == turn.objective && plan.version != null && plan.hash != null) {
             val version = plan.version
             val hash = plan.hash
             val presentation = args
             if (plan.phase == "AGREED" && presentation == null && !uncertain) {
                 AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
-                    val reply = api.r2Step(conversation, "prepare", turn.first, version, hash)
-                    args = projectR2Arguments(reply, turn.second)?.takeIf { it.hash == plan.argumentHash }
+                    val reply = api.r2Step(conversation, "prepare", turn.message, version, hash)
+                    args = projectR2Arguments(reply, turn.directory)?.takeIf { it.hash == plan.argumentHash }
                     if (args == null) status = "Argumentos no verificables. No se ejecutó nada."
                 } }) { Text("Revisar argumentos R2") }
             }
@@ -146,13 +154,14 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                         status = "La vista previa caducó. Revisa los argumentos de nuevo."
                         return@runStep
                     }
-                    val r = api.r2Step(conversation, "confirm", turn.first, version, hash, presentation.ref, presentation.hash)
+                    val r = api.r2Step(conversation, "confirm", turn.message, version, hash, presentation.ref, presentation.hash)
                     confirmed = (r["ok"] as? JsonPrimitive)?.booleanOrNull == true &&
                         (r["phase"] as? JsonPrimitive)?.content == "CONFIRMED" &&
                         (r["presentationRef"] as? JsonPrimitive)?.content == presentation.ref &&
                         (r["authority"] as? JsonPrimitive)?.booleanOrNull == false
                     if (!confirmed) status = "Confirmación rechazada."
                 } }) { Text("Confirmar estos argumentos") }
+                if (turn.directory == null) Text("El canario requiere el permiso físico exacto del servidor.")
                 if (confirmed && !uncertain) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
                     if (presentation.expiresAt <= Clock.System.now().toEpochMilliseconds()) {
                         status = "La autorización caducó. Consulta el resultado sin ejecutar."
@@ -160,7 +169,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                         return@runStep
                     }
                     uncertain = true
-                    val r = api.r2Step(conversation, "execute", turn.first, version, hash)
+                    val r = api.r2Step(conversation, "execute", turn.message, version, hash)
                     val outcome = (r["status"] as? JsonPrimitive)?.content
                     val ref = (r["receiptRef"] as? JsonPrimitive)?.content
                     status = if ((r["authority"] as? JsonPrimitive)?.booleanOrNull == false &&
@@ -171,7 +180,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
             }
             if (uncertain || plan.phase == "AGREED") AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
                 uncertain = true
-                val r = api.r2Step(conversation, "recover", turn.first, version, hash)
+                val r = api.r2Step(conversation, "recover", turn.message, version, hash)
                 status = "Recuperación: ${(r["status"] as? JsonPrimitive)?.content ?: "UNKNOWN"} · ${(r["receiptRef"] as? JsonPrimitive)?.content.orEmpty()}"
             } }) { Text("Recuperar sin ejecutar") }
         }
