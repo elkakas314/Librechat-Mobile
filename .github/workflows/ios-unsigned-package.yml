@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - nostromo/iphone-control-integration
+      - codex/nostromo-mobile-closure-20261216
   workflow_dispatch:
 
 permissions:
@@ -35,6 +36,8 @@ jobs:
           path: ~/.konan
           key: macos-konan-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: macos-konan-
+      - name: Verify NOSTROMO agreement projection
+        run: ./gradlew :feature:agents:iosSimulatorArm64Test
       - name: Build unsigned iOS device app
         env:
           DERIVED_DATA: ${{ runner.temp }}/nostromo-ios-device-derived

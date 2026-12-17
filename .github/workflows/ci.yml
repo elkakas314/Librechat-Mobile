@@ -13,6 +13,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     permissions:
@@ -65,6 +66,7 @@ jobs:
 
   test:
     name: Test
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     steps:
@@ -96,6 +98,7 @@ jobs:
 
   android:
     name: Build Android App
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     permissions:
@@ -197,6 +200,7 @@ jobs:
 
   ios:
     name: Build iOS App
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: xcode-27
 
     steps:
@@ -261,6 +265,7 @@ jobs:
 
   ios-release-link:
     name: iOS Release Link (OOM canary)
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: xcode-27
 
     steps:

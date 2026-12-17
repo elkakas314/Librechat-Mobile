@@ -120,6 +120,7 @@ private fun AccountConversationEvidence(onOpenConversation: (String) -> Unit) {
             }
             selected?.let { id ->
                 AdaptiveButton(onClick = { onOpenConversation(id) }) { Text("Abrir el mismo chat") }
+                NostromoAgreementView(id)
                 receipts?.let { rows ->
                     if (rows.isEmpty()) Text("Sin receipts registrados.")
                     rows.forEach { r ->
