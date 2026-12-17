@@ -7,6 +7,8 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class NostromoR2ViewTest {
     private val canonical = """{"argv":["mkdir","demo"],"cwd":"/tmp/nostromo","max_output":256,"timeout_s":10}"""
@@ -49,6 +51,25 @@ class NostromoR2ViewTest {
         assertEquals(null, r2Request(listOf(message("iniciar canario c39 nostromo extra")), "conversation"))
         assertEquals("Iniciar canario C39 NOSTROMO",
             r2Request(listOf(message("iniciar canario c39 nostromo")), "conversation")?.objective)
+    }
+
+
+    @Test
+    fun onlyPreDispatchCanaryDenialAllowsPhysicalApproval() {
+        fun response(status: String, reason: String, authority: Boolean = false) =
+            Json.parseToJsonElement("""{"status":"$status","reason":"$reason","authority":$authority,"retrySafe":false}""").jsonObject
+        val denied = response("DENIED", "LOCAL_APPROVAL_REQUIRED")
+        assertTrue(projectR2Execution(denied, true).approvalRequired)
+        assertFalse(projectR2Execution(denied, false).approvalRequired)
+        assertFalse(projectR2Execution(response("UNKNOWN_OUTCOME", "LOCAL_APPROVAL_REQUIRED"), true).approvalRequired)
+        assertFalse(projectR2Execution(response("DENIED", "LOCAL_APPROVAL_REQUIRED", true), true).approvalRequired)
+        val receipt = "nostromo-receipt:" + "a".repeat(64)
+        val task = "11111111-2222-4333-8444-555555555555"
+        val verified = Json.parseToJsonElement(
+            """{"status":"VERIFIED","authority":false,"receiptRef":"$receipt","taskRef":"$task"}""",
+        ).jsonObject
+        assertTrue(projectR2Execution(verified, true).message.contains(task))
+        assertTrue(projectR2Execution(verified, true).message.contains(receipt))
     }
 
 }

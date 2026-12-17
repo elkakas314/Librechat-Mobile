@@ -71,6 +71,26 @@ internal fun r2Request(messages: List<Message>, conversation: String): R2Request
     return R2Request(latest.messageId, match.groupValues[1])
 }
 
+internal data class R2ExecutionView(val message: String, val approvalRequired: Boolean = false)
+
+internal fun projectR2Execution(json: JsonObject, canary: Boolean): R2ExecutionView {
+    fun value(key: String) = (json[key] as? JsonPrimitive)?.content
+    if ((json["authority"] as? JsonPrimitive)?.booleanOrNull != false) {
+        return R2ExecutionView("Resultado incierto. Recupera sin ejecutar.")
+    }
+    if (canary && value("status") == "DENIED" && value("reason") == "LOCAL_APPROVAL_REQUIRED" &&
+        (json["retrySafe"] as? JsonPrimitive)?.booleanOrNull == false &&
+        json.keys == setOf("status", "reason", "authority", "retrySafe")) {
+        return R2ExecutionView("Permiso físico pendiente en el Lenovo.", approvalRequired = true)
+    }
+    val receipt = value("receiptRef")?.takeIf { Regex("nostromo-receipt:[a-f0-9]{64}").matches(it) }
+    val task = value("taskRef")?.takeIf(::isNostromoConversationId)
+    if (value("status") == "VERIFIED" && receipt != null && (!canary || task != null)) {
+        return R2ExecutionView((if (canary) "Tarea $task · " else "") + "Receipt: $receipt")
+    }
+    return R2ExecutionView("Resultado incierto. Consulta el historial o recupera sin ejecutar.")
+}
+
 /** Message timestamps are ISO strings from LibreChat. Reject ambiguous latest turns. */
 internal fun latestNostromoUserMessage(messages: List<Message>, conversation: String): Message? {
     val candidates = messages.filter { it.conversationId == conversation && it.isCreatedByUser }
@@ -161,7 +181,12 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                         (r["authority"] as? JsonPrimitive)?.booleanOrNull == false
                     if (!confirmed) status = "Confirmación rechazada."
                 } }) { Text("Confirmar estos argumentos") }
-                if (turn.directory == null) Text("El canario requiere el permiso físico exacto del servidor.")
+                if (turn.directory == null && confirmed) {
+                    Text("En la terminal física del Lenovo, autoriza una sola vez el plan confirmado.")
+                    Text("/home/elkakas314/.nvm/versions/node/v24.21.0/bin/node " +
+                        "/home/elkakas314/librechat/nostromo/runtime/e5-metrics-20261121-r1/r2-operator-approval.mjs " +
+                        "authorize $conversation")
+                }
                 if (confirmed && !uncertain) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
                     if (presentation.expiresAt <= Clock.System.now().toEpochMilliseconds()) {
                         status = "La autorización caducó. Consulta el resultado sin ejecutar."
@@ -170,12 +195,11 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgr
                     }
                     uncertain = true
                     val r = api.r2Step(conversation, "execute", turn.message, version, hash)
-                    val outcome = (r["status"] as? JsonPrimitive)?.content
-                    val ref = (r["receiptRef"] as? JsonPrimitive)?.content
-                    status = if ((r["authority"] as? JsonPrimitive)?.booleanOrNull == false &&
-                        outcome == "VERIFIED" && ref != null &&
-                        Regex("nostromo-receipt:[a-f0-9]{64}").matches(ref)) "Receipt: $ref"
-                    else "Resultado incierto. Consulta el historial o recupera el resultado."
+                    val result = projectR2Execution(r, turn.directory == null)
+                    status = result.message
+                    // The server denies this case before the durable dispatch claim.
+                    // All other failures remain uncertain and cannot be re-executed.
+                    if (result.approvalRequired) uncertain = false
                 } }) { Text("Ejecutar R2 autorizado") }
             }
             if (uncertain || plan.phase == "AGREED") AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {

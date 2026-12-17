@@ -13,10 +13,14 @@ import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.path
+import com.garfiec.librechat.core.common.result.ApiException
 import com.garfiec.librechat.core.network.client.ServerUrlProvider
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** Uses the existing account-scoped LibreChat client and its switch barrier. */
 class NostromoObjectivesApi(private val client: HttpClient, private val server: ServerUrlProvider) {
@@ -99,7 +103,7 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
                 isNostromoConversationId(presentation.removePrefix("nostromo-argument:")) &&
                 argsHash != null && Regex("[a-f0-9]{64}").matches(argsHash))
         }
-        return postBound(conversationId, listOf("r2", step), buildJsonObject {
+        val body = buildJsonObject {
             put("source_user_message_id", message)
             put("plan_version", version)
             put("plan_hash", hash)
@@ -107,7 +111,15 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
                 put("presentation_ref", requireNotNull(presentation))
                 put("args_hash", requireNotNull(argsHash))
             }
-        })
+        }
+        return try {
+            postBound(conversationId, listOf("r2", step), body)
+        } catch (e: ApiException) {
+            // The server returns 403 before claiming the exact physical canary.
+            // Other denials remain errors and must never enable another dispatch.
+            if (step != "execute") throw e
+            projectPhysicalApprovalDenial(e.statusCode, e.body) ?: throw e
+        }
     }
 
     suspend fun externalPreview(conversationId: String, message: String, revision: Int): JsonObject {
@@ -191,3 +203,15 @@ fun isNostromoConversationId(value: String): Boolean =
             c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
         }
     }
+
+/** Recognize only the server's pre-dispatch physical-approval denial. */
+internal fun projectPhysicalApprovalDenial(status: Int, body: String?): JsonObject? {
+    if (status != 403 || body == null || body.length > 2048) return null
+    val json = try { Json.parseToJsonElement(body) as? JsonObject } catch (_: Exception) { null } ?: return null
+    fun value(key: String) = (json[key] as? JsonPrimitive)?.content
+    if (value("status") != "DENIED" || value("reason") != "LOCAL_APPROVAL_REQUIRED" ||
+        (json["authority"] as? JsonPrimitive)?.let { it.isString || it.booleanOrNull != false } != false ||
+        (json["retrySafe"] as? JsonPrimitive)?.let { it.isString || it.booleanOrNull != false } != false ||
+        json.keys != setOf("status", "reason", "authority", "retrySafe")) return null
+    return json
+}
