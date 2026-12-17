@@ -32,4 +32,16 @@ class NostromoConversationEvidenceTest {
     fun rejectsMalformedResponses() {
         assertNull(projectNostromoReceipts(Json.parseToJsonElement("""{"status":{}}""").jsonObject, id))
     }
+
+    @Test
+    fun mergesOlderPagesWithoutDuplicatesOrInvalidIds() {
+        val older = "22222222-2222-4333-8444-555555555555"
+        assertEquals(
+            listOf(id to "Actual", older to older),
+            mergeNostromoConversations(
+                listOf(id to "Actual"),
+                listOf(id to "Duplicado", null to "Sin ID", "invalid" to "Inválido", older to null),
+            ),
+        )
+    }
 }

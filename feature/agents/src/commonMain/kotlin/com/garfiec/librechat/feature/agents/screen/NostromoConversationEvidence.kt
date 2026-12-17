@@ -31,6 +31,22 @@ internal data class NostromoReceiptView(
     val reference: String, val capability: String, val outcome: String, val settled: Boolean,
 )
 
+internal fun mergeNostromoConversations(
+    previous: List<Pair<String, String>>,
+    page: List<Pair<String?, String?>>,
+): List<Pair<String, String>> {
+    val rows = previous.toMutableList()
+    val ids = previous.mapTo(mutableSetOf()) { it.first }
+    for ((id, title) in page) {
+        if (id != null && isNostromoConversationId(id) && ids.add(id)) {
+            rows.add(id to (title ?: id))
+        }
+    }
+    return rows
+}
+
+private data class ConversationPageRequest(val cursor: String?, val sequence: Int)
+
 @Suppress("ReturnCount")
 internal fun projectNostromoReceipts(payload: JsonObject, conversationId: String): List<NostromoReceiptView>? {
     fun primitive(key: String) = payload[key] as? JsonPrimitive
@@ -71,54 +87,81 @@ internal fun NostromoConversationEvidence(onOpenConversation: (String) -> Unit) 
 private fun AccountConversationEvidence(onOpenConversation: (String) -> Unit) {
     val conversations: ConversationsApi = koinInject()
     val objectives: NostromoObjectivesApi = koinInject()
-    var refresh by remember { mutableIntStateOf(0) }
+    var sequence by remember { mutableIntStateOf(0) }
+    var request by remember { mutableStateOf<ConversationPageRequest?>(null) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var seenCursors by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var choices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var receipts by remember { mutableStateOf<List<NostromoReceiptView>?>(null) }
-    var error by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    LaunchedEffect(refresh) {
-        if (refresh == 0) return@LaunchedEffect
-        selected = null; choices = emptyList(); receipts = null; error = false; loading = true
+    var pageError by remember { mutableStateOf(false) }
+    var receiptError by remember { mutableStateOf(false) }
+    var pageLoading by remember { mutableStateOf(false) }
+    var receiptLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        val current = request ?: return@LaunchedEffect
+        pageError = false; pageLoading = true
         try {
-            choices = conversations.getConversations(limit = 25).conversations.mapNotNull { c ->
-                val id = c.conversationId ?: return@mapNotNull null
-                if (!isNostromoConversationId(id)) null else id to (c.title ?: id)
+            val page = conversations.getConversations(cursor = current.cursor, limit = 25)
+            if (request != current) return@LaunchedEffect
+            choices = mergeNostromoConversations(choices, page.conversations.map { it.conversationId to it.title })
+            val cursor = page.nextCursor?.takeIf { it.isNotBlank() }
+            if (cursor != null && cursor in seenCursors) {
+                nextCursor = null
+                pageError = true
+            } else {
+                nextCursor = cursor
+                if (cursor != null) seenCursors = seenCursors + cursor
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            error = true
+            pageError = true
         } finally {
-            loading = false
+            if (request == current) pageLoading = false
         }
     }
     LaunchedEffect(selected) {
         val id = selected ?: return@LaunchedEffect
-        receipts = null; error = false; loading = true
+        receipts = null; receiptError = false; receiptLoading = true
         try {
-            receipts = projectNostromoReceipts(objectives.receipts(id), id)
-            if (receipts == null) error = true
+            val result = projectNostromoReceipts(objectives.receipts(id), id)
+            if (selected != id) return@LaunchedEffect
+            receipts = result
+            if (receipts == null) receiptError = true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            error = true
+            receiptError = true
         } finally {
-            loading = false
+            if (selected == id) receiptLoading = false
         }
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
             Text("Conversaciones y evidencias NOSTROMO")
-            AdaptiveOutlinedButton(onClick = { refresh++ }) { Text("Actualizar conversaciones") }
-            if (loading) Text("Consultando el servidor…")
-            if (error) Text("Lectura no disponible. Comprueba la sesión y la conexión.")
+            AdaptiveOutlinedButton(onClick = {
+                selected = null; choices = emptyList(); receipts = null
+                receiptLoading = false; receiptError = false
+                nextCursor = null; seenCursors = emptySet()
+                request = ConversationPageRequest(null, ++sequence)
+            }) { Text("Actualizar conversaciones") }
+            if (pageLoading || receiptLoading) Text("Consultando el servidor…")
+            if (pageError || receiptError) Text("Lectura no disponible. Comprueba la sesión y la conexión.")
             if (selected == null) {
                 choices.forEach { (id, title) ->
                     AdaptiveOutlinedButton(onClick = { selected = id }) { Text(title) }
                 }
+                if (nextCursor != null && !pageLoading) {
+                    AdaptiveOutlinedButton(onClick = {
+                        request = ConversationPageRequest(nextCursor, ++sequence)
+                    }) { Text("Cargar conversaciones anteriores") }
+                }
             }
             selected?.let { id ->
+                AdaptiveOutlinedButton(onClick = {
+                    selected = null; receipts = null; receiptLoading = false; receiptError = false
+                }) { Text("Volver a conversaciones") }
                 AdaptiveButton(onClick = { onOpenConversation(id) }) { Text("Abrir el mismo chat") }
                 NostromoAgreementView(id)
                 receipts?.let { rows ->
