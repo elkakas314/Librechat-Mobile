@@ -60,7 +60,7 @@ internal fun r2DirectoryName(messages: List<Message>, conversation: String): Pai
 
 /** Explicit steps only. An uncertain execution can only be reconciled. */
 @Composable
-internal fun NostromoR2View(conversation: String) {
+internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
     val api: NostromoObjectivesApi = koinInject()
     val messages: MessagesApi = koinInject()
     val scope = rememberCoroutineScope()
@@ -72,7 +72,7 @@ internal fun NostromoR2View(conversation: String) {
     var busy by remember(conversation) { mutableStateOf(false) }
     var uncertain by remember(conversation) { mutableStateOf(false) }
     var status by remember(conversation) { mutableStateOf<String?>(null) }
-    LaunchedEffect(conversation, generation) {
+    LaunchedEffect(conversation, generation, agreementRevision) {
         try {
             source = r2DirectoryName(messages.getMessagesOnce(conversation), conversation)
             agreement = projectNostromoAgreement(api.agreement(conversation), conversation)

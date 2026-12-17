@@ -109,7 +109,7 @@ internal fun NostromoAgreementView(conversation: String) {
                 Text("La confirmación no ejecuta tareas ni concede permisos R2.")
             }
         }
-        NostromoR2View(conversation)
+        NostromoR2View(conversation, plan?.revision)
         AdaptiveOutlinedButton(enabled = !busy, onClick = { generation++ }) { Text("Actualizar acuerdo") }
     }
 }
