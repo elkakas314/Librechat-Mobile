@@ -14,12 +14,16 @@ class NostromoAgreementViewTest {
             """{"ok":true,"authority":$authority,"revision":2,"phase":"$phase",
                 |"plan":{"schema":"nostromo.objective.handoff.v1","conversation_ref":"$id",
                 |"plan_version":1,"plan_hash":"$hash","objective":"Consultar estado",
-                |"expected_result":"Lectura verificable","risk":"R0"}}""".trimMargin(),
+                |"expected_result":"Lectura verificable","risk":"R0",
+                |"acceptance_criteria":[{"criterion_id":"read","predicate_ref":"nostromo.status.read"}],
+                |"capability_refs":["nostromo_estado"]}}""".trimMargin(),
         ).jsonObject
 
     @Test
     fun acceptsOnlyBoundReadOnlyPlans() {
         assertEquals(hash, projectNostromoAgreement(response(), conversation)?.hash)
+        assertEquals(listOf("read · nostromo.status.read"), projectNostromoAgreement(response(), conversation)?.criteria)
+        assertEquals(listOf("nostromo_estado"), projectNostromoAgreement(response(), conversation)?.capabilities)
         assertNull(projectNostromoAgreement(response(id = "other"), conversation))
         assertNull(projectNostromoAgreement(response(authority = true), conversation))
         assertNull(projectNostromoAgreement(response(phase = "DISPATCHING"), conversation))

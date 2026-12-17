@@ -3,6 +3,7 @@ package com.garfiec.librechat.core.network.api
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
@@ -37,6 +38,17 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
             url { path("api", "nostromo", "objectives", conversationId) }
         }
         check(response.status.isSuccess()) { "NOSTROMO_AGREEMENT_UNAVAILABLE" }
+        return response.body()
+    }
+
+    suspend fun execution(conversationId: String, version: Int, hash: String): JsonObject {
+        require(isNostromoConversationId(conversationId) && version > 0 && Regex("[a-f0-9]{64}").matches(hash))
+        val response = client.get {
+            url { path("api", "nostromo", "objectives", conversationId, "execution") }
+            parameter("plan_version", version)
+            parameter("plan_hash", hash)
+        }
+        check(response.status.isSuccess()) { "NOSTROMO_EXECUTION_READ_UNAVAILABLE" }
         return response.body()
     }
 
@@ -88,6 +100,37 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
                 argsHash != null && Regex("[a-f0-9]{64}").matches(argsHash))
         }
         return postBound(conversationId, listOf("r2", step), buildJsonObject {
+            put("source_user_message_id", message)
+            put("plan_version", version)
+            put("plan_hash", hash)
+            if (step == "confirm") {
+                put("presentation_ref", requireNotNull(presentation))
+                put("args_hash", requireNotNull(argsHash))
+            }
+        })
+    }
+
+    suspend fun controlPreview(conversationId: String, message: String, revision: Int): JsonObject {
+        require(isNostromoConversationId(message) && revision >= 0)
+        return postBound(conversationId, listOf("c39", "preview"), buildJsonObject {
+            put("source_user_message_id", message)
+            put("revision", revision)
+        })
+    }
+
+    suspend fun controlStep(
+        conversationId: String, step: String, message: String, version: Int, hash: String,
+        presentation: String? = null, argsHash: String? = null,
+    ): JsonObject {
+        require(step in setOf("prepare", "confirm", "execute", "recover"))
+        require(isNostromoConversationId(message) && version > 0 && Regex("[a-f0-9]{64}").matches(hash))
+        if (step == "confirm") {
+            val ref = requireNotNull(presentation)
+            require(ref.startsWith("nostromo-argument:") &&
+                isNostromoConversationId(ref.removePrefix("nostromo-argument:")) &&
+                argsHash != null && Regex("[a-f0-9]{64}").matches(argsHash))
+        }
+        return postBound(conversationId, listOf("c39", step), buildJsonObject {
             put("source_user_message_id", message)
             put("plan_version", version)
             put("plan_hash", hash)

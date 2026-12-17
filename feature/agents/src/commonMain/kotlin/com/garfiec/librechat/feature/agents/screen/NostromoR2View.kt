@@ -23,8 +23,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import okio.ByteString.Companion.encodeUtf8
 import org.koin.compose.koinInject
+import kotlin.time.Clock
+import kotlinx.serialization.json.longOrNull
 
-internal data class R2Arguments(val ref: String, val hash: String, val display: String)
+internal data class R2Arguments(val ref: String, val hash: String, val display: String, val expiresAt: Long)
 
 /** Accept only the fixed directory contract exposed by the server. */
 internal fun projectR2Arguments(json: JsonObject, name: String): R2Arguments? {
@@ -47,20 +49,32 @@ internal fun projectR2Arguments(json: JsonObject, name: String): R2Arguments? {
         "${JsonPrimitive(key)}:${args.getValue(key)}"
     } + "}"
     if (canonical.encodeUtf8().sha256().hex() != hash) return null
-    return R2Arguments(ref, hash, "${args.getValue("argv")} · $cwd · 10 s · 256 B")
+    val expiresAt = (json["expiresAtMs"] as? JsonPrimitive)?.longOrNull ?: return null
+    if (expiresAt <= Clock.System.now().toEpochMilliseconds()) return null
+    return R2Arguments(ref, hash, "${args.getValue("argv")} · $cwd · 10 s · 256 B", expiresAt)
 }
 
 internal fun r2DirectoryName(messages: List<Message>, conversation: String): Pair<String, String>? {
-    val latest = messages.lastOrNull { it.conversationId == conversation && it.isCreatedByUser } ?: return null
-    if (!isNostromoConversationId(latest.messageId) || !latest.files.isNullOrEmpty()) return null
+    val latest = latestNostromoUserMessage(messages, conversation) ?: return null
+    if (!isNostromoConversationId(latest.messageId) || latest.isUserSubmitted == false ||
+        !latest.files.isNullOrEmpty() || !latest.attachments.isNullOrEmpty()) return null
     val match = Regex("^crear directorio nostromo ([A-Za-z0-9][A-Za-z0-9_-]{0,63})$", RegexOption.IGNORE_CASE)
         .matchEntire(latest.text) ?: return null
     return latest.messageId to match.groupValues[1]
 }
 
+/** Message timestamps are ISO strings from LibreChat. Reject ambiguous latest turns. */
+internal fun latestNostromoUserMessage(messages: List<Message>, conversation: String): Message? {
+    val candidates = messages.filter { it.conversationId == conversation && it.isCreatedByUser }
+    if (candidates.size == 1) return candidates.single()
+    if (candidates.any { it.createdAt == null }) return null
+    val latest = candidates.maxOfOrNull { it.createdAt!! } ?: return null
+    return candidates.filter { it.createdAt == latest }.singleOrNull()
+}
+
 /** Explicit steps only. An uncertain execution can only be reconciled. */
 @Composable
-internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
+internal fun NostromoR2View(conversation: String, agreementRevision: Int?, onAgreementChanged: () -> Unit) {
     val api: NostromoObjectivesApi = koinInject()
     val messages: MessagesApi = koinInject()
     val scope = rememberCoroutineScope()
@@ -73,6 +87,10 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
     var uncertain by remember(conversation) { mutableStateOf(false) }
     var status by remember(conversation) { mutableStateOf<String?>(null) }
     LaunchedEffect(conversation, generation, agreementRevision) {
+        args = null
+        confirmed = false
+        source = null
+        agreement = null
         try {
             source = r2DirectoryName(messages.getMessagesOnce(conversation), conversation)
             agreement = projectNostromoAgreement(api.agreement(conversation), conversation)
@@ -103,6 +121,7 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
                     (r["phase"] as? JsonPrimitive)?.content == "PREVIEWED") {
                     agreement = projectNostromoAgreement(api.agreement(conversation), conversation)
                     status = "Revisa el acuerdo antes de confirmarlo."
+                    onAgreementChanged()
                 } else status = "Vista previa rechazada."
             } }) { Text("Preparar acuerdo R2") }
         }
@@ -122,6 +141,11 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
                 Text(presentation.display)
                 Text("SHA-256 ${presentation.hash}")
                 if (!confirmed) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
+                    if (presentation.expiresAt <= Clock.System.now().toEpochMilliseconds()) {
+                        args = null
+                        status = "La vista previa caducó. Revisa los argumentos de nuevo."
+                        return@runStep
+                    }
                     val r = api.r2Step(conversation, "confirm", turn.first, version, hash, presentation.ref, presentation.hash)
                     confirmed = (r["ok"] as? JsonPrimitive)?.booleanOrNull == true &&
                         (r["phase"] as? JsonPrimitive)?.content == "CONFIRMED" &&
@@ -130,16 +154,23 @@ internal fun NostromoR2View(conversation: String, agreementRevision: Int?) {
                     if (!confirmed) status = "Confirmación rechazada."
                 } }) { Text("Confirmar estos argumentos") }
                 if (confirmed && !uncertain) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
+                    if (presentation.expiresAt <= Clock.System.now().toEpochMilliseconds()) {
+                        status = "La autorización caducó. Consulta el resultado sin ejecutar."
+                        uncertain = true
+                        return@runStep
+                    }
                     uncertain = true
                     val r = api.r2Step(conversation, "execute", turn.first, version, hash)
                     val outcome = (r["status"] as? JsonPrimitive)?.content
                     val ref = (r["receiptRef"] as? JsonPrimitive)?.content
-                    status = if (outcome == "VERIFIED" && ref != null &&
+                    status = if ((r["authority"] as? JsonPrimitive)?.booleanOrNull == false &&
+                        outcome == "VERIFIED" && ref != null &&
                         Regex("nostromo-receipt:[a-f0-9]{64}").matches(ref)) "Receipt: $ref"
                     else "Resultado incierto. Consulta el historial o recupera el resultado."
                 } }) { Text("Ejecutar R2 autorizado") }
             }
-            if (uncertain) AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
+            if (uncertain || plan.phase == "AGREED") AdaptiveOutlinedButton(enabled = !busy, onClick = { runStep {
+                uncertain = true
                 val r = api.r2Step(conversation, "recover", turn.first, version, hash)
                 status = "Recuperación: ${(r["status"] as? JsonPrimitive)?.content ?: "UNKNOWN"} · ${(r["receiptRef"] as? JsonPrimitive)?.content.orEmpty()}"
             } }) { Text("Recuperar sin ejecutar") }

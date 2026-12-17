@@ -24,7 +24,8 @@ internal data class NostromoAgreementViewData(
     val phase: String, val revision: Int, val version: Int? = null,
     val hash: String? = null, val objective: String? = null,
     val expected: String? = null, val risk: String? = null, val sourceMessage: String? = null,
-    val argumentHash: String? = null,
+    val argumentHash: String? = null, val criteria: List<String> = emptyList(),
+    val capabilities: List<String> = emptyList(),
 )
 
 /** Reject unbound or malformed plans. A readback never grants execution. */
@@ -50,7 +51,16 @@ internal fun projectNostromoAgreement(json: JsonObject, conversation: String): N
     val argumentHash = (plan["context_refs"] as? kotlinx.serialization.json.JsonArray)
         ?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { ref -> ref.startsWith("nostromo.args.sha256:") } }
         ?.singleOrNull()?.removePrefix("nostromo.args.sha256:")
-    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk, source, argumentHash)
+    val criteria = (plan["acceptance_criteria"] as? kotlinx.serialization.json.JsonArray)
+        ?.takeIf { it.size <= 32 }?.mapNotNull { item ->
+            val row = item as? JsonObject ?: return@mapNotNull null
+            val id = value(row, "criterion_id") ?: return@mapNotNull null
+            val predicate = value(row, "predicate_ref") ?: return@mapNotNull null
+            if (id.length > 128 || predicate.length > 200) null else "$id · $predicate"
+        }.orEmpty()
+    val capabilities = (plan["capability_refs"] as? kotlinx.serialization.json.JsonArray)
+        ?.takeIf { it.size <= 32 }?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { ref -> ref.length <= 128 } }.orEmpty()
+    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk, source, argumentHash, criteria, capabilities)
 }
 
 @Composable
@@ -60,6 +70,7 @@ internal fun NostromoAgreementView(conversation: String) {
     var plan by remember(conversation) { mutableStateOf<NostromoAgreementViewData?>(null) }
     var error by remember(conversation) { mutableStateOf(false) }
     var busy by remember(conversation) { mutableStateOf(false) }
+    var execution by remember(conversation, plan?.hash) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(conversation, generation) {
         plan = null
@@ -84,6 +95,31 @@ internal fun NostromoAgreementView(conversation: String) {
             current.objective?.let { Text(it) }
             current.expected?.let { Text("Resultado esperado: $it") }
             current.risk?.let { Text("Riesgo: $it") }
+            if (current.criteria.isNotEmpty()) {
+                Text("Plan Graph · criterios")
+                current.criteria.forEachIndexed { index, criterion -> Text("${index + 1}. $criterion") }
+            }
+            if (current.capabilities.isNotEmpty()) Text("Capacidades: ${current.capabilities.joinToString()}")
+            if (current.phase == "AGREED" && current.version != null && current.hash != null) {
+                Text("Active Flow · acuerdo confirmado")
+                execution?.let { Text(it) }
+                AdaptiveOutlinedButton(enabled = !busy, onClick = {
+                    if (!busy) scope.launch {
+                        busy = true
+                        try {
+                            val result = api.execution(conversation, current.version, current.hash)
+                            val authority = (result["authority"] as? JsonPrimitive)?.booleanOrNull
+                            val status = (result["status"] as? JsonPrimitive)?.content
+                            val ref = (result["receiptRef"] as? JsonPrimitive)?.content
+                            execution = if (authority == false && status == "VERIFIED" &&
+                                ref != null && Regex("nostromo-receipt:[a-f0-9]{64}").matches(ref))
+                                "VERIFIED · $ref" else "Resultado no verificado."
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { execution = "Lectura no disponible." }
+                        finally { busy = false }
+                    }
+                }) { Text("Leer resultado persistido") }
+            }
             if (current.phase == "PREVIEWED" && current.version != null && current.hash != null) {
                 AdaptiveOutlinedButton(enabled = !busy, onClick = {
                     if (!busy) scope.launch {
@@ -109,7 +145,8 @@ internal fun NostromoAgreementView(conversation: String) {
                 Text("La confirmación no ejecuta tareas ni concede permisos R2.")
             }
         }
-        NostromoR2View(conversation, plan?.revision)
+        NostromoR2View(conversation, plan?.revision) { generation++ }
+        NostromoProcessControlView(conversation, plan?.revision) { generation++ }
         AdaptiveOutlinedButton(enabled = !busy, onClick = { generation++ }) { Text("Actualizar acuerdo") }
     }
 }
