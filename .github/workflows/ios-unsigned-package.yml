@@ -5,6 +5,8 @@ on:
     branches:
       - nostromo/iphone-control-integration
       - codex/nostromo-mobile-closure-20261216
+    paths-ignore:
+      - '.github/workflows/nostromo-ios-projection-tests.yml'
   workflow_dispatch:
 
 permissions:
