@@ -110,6 +110,38 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
         })
     }
 
+    suspend fun externalPreview(conversationId: String, message: String, revision: Int): JsonObject {
+        require(isNostromoConversationId(message) && revision >= 0)
+        return postBound(conversationId, listOf("external-preview"), buildJsonObject {
+            put("source_user_message_id", message)
+            put("revision", revision)
+        })
+    }
+
+    /** Fixed status-agent route. The host resolves the owned turn and tool. */
+    suspend fun statusAgentStep(
+        conversationId: String, step: String, message: String, version: Int, hash: String,
+        presentation: String? = null, argsHash: String? = null,
+    ): JsonObject {
+        require(step in setOf("prepare", "confirm", "execute"))
+        require(isNostromoConversationId(message) && version > 0 && Regex("[a-f0-9]{64}").matches(hash))
+        val route = if (step == "execute") listOf("execute-turn") else listOf("arguments", step)
+        return postBound(conversationId, route, buildJsonObject {
+            put("source_user_message_id", message)
+            put("plan_version", version)
+            put("plan_hash", hash)
+            if (step == "confirm") {
+                val ref = requireNotNull(presentation)
+                require(ref.startsWith("nostromo-argument:") &&
+                    isNostromoConversationId(ref.removePrefix("nostromo-argument:")) &&
+                    argsHash != null && Regex("[a-f0-9]{64}").matches(argsHash))
+                put("presentation_ref", ref)
+                put("args_hash", requireNotNull(argsHash))
+            }
+            if (step == "execute") put("execution_mode", "agent")
+        })
+    }
+
     suspend fun controlPreview(conversationId: String, message: String, revision: Int): JsonObject {
         require(isNostromoConversationId(message) && revision >= 0)
         return postBound(conversationId, listOf("c39", "preview"), buildJsonObject {
