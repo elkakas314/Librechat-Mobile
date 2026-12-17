@@ -25,7 +25,7 @@ internal data class NostromoAgreementViewData(
     val hash: String? = null, val objective: String? = null,
     val expected: String? = null, val risk: String? = null, val sourceMessage: String? = null,
     val argumentHash: String? = null, val criteria: List<String> = emptyList(),
-    val capabilities: List<String> = emptyList(),
+    val capabilities: List<String> = emptyList(), val agentMode: Boolean = false,
 )
 
 /** Reject unbound or malformed plans. A readback never grants execution. */
@@ -60,7 +60,9 @@ internal fun projectNostromoAgreement(json: JsonObject, conversation: String): N
         }.orEmpty()
     val capabilities = (plan["capability_refs"] as? kotlinx.serialization.json.JsonArray)
         ?.takeIf { it.size <= 32 }?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { ref -> ref.length <= 128 } }.orEmpty()
-    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk, source, argumentHash, criteria, capabilities)
+    val agentMode = (plan["context_refs"] as? kotlinx.serialization.json.JsonArray)
+        ?.count { (it as? JsonPrimitive)?.content == "nostromo.execution:agent" } == 1
+    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk, source, argumentHash, criteria, capabilities, agentMode)
 }
 
 @Composable
@@ -145,7 +147,7 @@ internal fun NostromoAgreementView(conversation: String) {
                 Text("La confirmación no ejecuta tareas ni concede permisos R2.")
             }
         }
-        NostromoStatusAgentView(conversation, plan?.revision) { generation++ }
+        NostromoAgentReadView(conversation, plan?.revision) { generation++ }
         NostromoR2View(conversation, plan?.revision) { generation++ }
         NostromoProcessControlView(conversation, plan?.revision) { generation++ }
         AdaptiveOutlinedButton(enabled = !busy, onClick = { generation++ }) { Text("Actualizar acuerdo") }

@@ -118,8 +118,8 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
         })
     }
 
-    /** Fixed status-agent route. The host resolves the owned turn and tool. */
-    suspend fun statusAgentStep(
+    /** Fixed read-agent route. The host resolves the owned turn and tool. */
+    suspend fun agentReadStep(
         conversationId: String, step: String, message: String, version: Int, hash: String,
         presentation: String? = null, argsHash: String? = null,
     ): JsonObject {
