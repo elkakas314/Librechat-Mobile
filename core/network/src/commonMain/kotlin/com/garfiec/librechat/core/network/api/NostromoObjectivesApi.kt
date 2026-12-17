@@ -28,28 +28,62 @@ class NostromoObjectivesApi(private val client: HttpClient, private val server: 
         return response.body()
     }
 
-    /** Confirms only the displayed plan. Execution and R2 grants remain separate. */
-    suspend fun confirm(conversationId: String, version: Int, hash: String, revision: Int): JsonObject {
-        require(isNostromoConversationId(conversationId) && version > 0 && revision >= 0)
-        require(Regex("[a-f0-9]{64}").matches(hash))
+    private suspend fun postBound(conversationId: String, route: List<String>, body: JsonObject): JsonObject {
+        require(isNostromoConversationId(conversationId))
         val base = Url(server.awaitBaseUrl())
         require(base.protocol.name == "https" ||
             (base.protocol.name == "http" && base.host in setOf("localhost", "127.0.0.1")))
         val host = if (':' in base.host) "[${base.host}]" else base.host
         val port = if (base.port == base.protocol.defaultPort) "" else ":${base.port}"
-        val origin = "${base.protocol.name}://$host$port"
         val response = client.post {
-            url { path("api", "nostromo", "objectives", conversationId, "confirm") }
-            header(HttpHeaders.Origin, origin)
+            url { path(*(listOf("api", "nostromo", "objectives", conversationId) + route).toTypedArray()) }
+            header(HttpHeaders.Origin, "${base.protocol.name}://$host$port")
             contentType(ContentType.Application.Json)
-            setBody(buildJsonObject {
+            setBody(body)
+        }
+        check(response.status.isSuccess()) { "NOSTROMO_REQUEST_UNAVAILABLE" }
+        return response.body()
+    }
+
+    /** Confirms only the displayed plan. Execution and R2 grants remain separate. */
+    suspend fun confirm(conversationId: String, version: Int, hash: String, revision: Int): JsonObject {
+        require(isNostromoConversationId(conversationId) && version > 0 && revision >= 0)
+        require(Regex("[a-f0-9]{64}").matches(hash))
+        return postBound(conversationId, listOf("confirm"), buildJsonObject {
                 put("plan_version", version)
                 put("plan_hash", hash)
                 put("revision", revision)
-            })
+        })
+    }
+
+    suspend fun previewR2(conversationId: String, message: String, revision: Int): JsonObject {
+        require(isNostromoConversationId(message) && revision >= 0)
+        return postBound(conversationId, listOf("r2", "preview"), buildJsonObject {
+            put("source_user_message_id", message)
+            put("revision", revision)
+        })
+    }
+
+    suspend fun r2Step(
+        conversationId: String, step: String, message: String, version: Int, hash: String,
+        presentation: String? = null, argsHash: String? = null,
+    ): JsonObject {
+        require(step in setOf("prepare", "confirm", "execute", "recover"))
+        require(isNostromoConversationId(message) && version > 0 && Regex("[a-f0-9]{64}").matches(hash))
+        if (step == "confirm") {
+            require(presentation?.startsWith("nostromo-argument:") == true &&
+                isNostromoConversationId(presentation.removePrefix("nostromo-argument:")) &&
+                argsHash != null && Regex("[a-f0-9]{64}").matches(argsHash))
         }
-        check(response.status.isSuccess()) { "NOSTROMO_CONFIRMATION_UNAVAILABLE" }
-        return response.body()
+        return postBound(conversationId, listOf("r2", step), buildJsonObject {
+            put("source_user_message_id", message)
+            put("plan_version", version)
+            put("plan_hash", hash)
+            if (step == "confirm") {
+                put("presentation_ref", requireNotNull(presentation))
+                put("args_hash", requireNotNull(argsHash))
+            }
+        })
     }
 
     suspend fun receipts(conversationId: String): JsonObject {

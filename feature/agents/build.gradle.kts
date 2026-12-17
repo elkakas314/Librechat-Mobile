@@ -23,6 +23,7 @@ kotlin {
             implementation(libs.coil3.compose)
             implementation(libs.coil3.network.ktor)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.okio)
             implementation(libs.kermit)
         }
         androidMain.dependencies {

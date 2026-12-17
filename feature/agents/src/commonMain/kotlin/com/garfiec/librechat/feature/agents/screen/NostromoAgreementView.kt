@@ -23,7 +23,8 @@ import org.koin.compose.koinInject
 internal data class NostromoAgreementViewData(
     val phase: String, val revision: Int, val version: Int? = null,
     val hash: String? = null, val objective: String? = null,
-    val expected: String? = null, val risk: String? = null,
+    val expected: String? = null, val risk: String? = null, val sourceMessage: String? = null,
+    val argumentHash: String? = null,
 )
 
 /** Reject unbound or malformed plans. A readback never grants execution. */
@@ -43,7 +44,13 @@ internal fun projectNostromoAgreement(json: JsonObject, conversation: String): N
     val objective = value(plan, "objective")?.takeIf { it.length in 1..4096 } ?: return null
     val expected = value(plan, "expected_result")?.takeIf { it.length in 1..2048 } ?: return null
     val risk = value(plan, "risk")?.takeIf { it in setOf("R0", "R1", "R2", "R3", "R4") } ?: return null
-    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk)
+    val refs = (plan["context_refs"] as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { ref -> ref.startsWith("nostromo.message:") } }
+    val source = refs?.singleOrNull()?.removePrefix("nostromo.message:")
+    val argumentHash = (plan["context_refs"] as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { ref -> ref.startsWith("nostromo.args.sha256:") } }
+        ?.singleOrNull()?.removePrefix("nostromo.args.sha256:")
+    return NostromoAgreementViewData(phase, revision, version, hash, objective, expected, risk, source, argumentHash)
 }
 
 @Composable
@@ -102,6 +109,7 @@ internal fun NostromoAgreementView(conversation: String) {
                 Text("La confirmación no ejecuta tareas ni concede permisos R2.")
             }
         }
+        NostromoR2View(conversation)
         AdaptiveOutlinedButton(enabled = !busy, onClick = { generation++ }) { Text("Actualizar acuerdo") }
     }
 }
