@@ -30,6 +30,7 @@ class DistributionChannelManifestTest {
 
         val expected = when (BuildConfig.FLAVOR) {
             "foss" -> DistributionChannel.OPEN_SOURCE
+            "nostromo" -> DistributionChannel.OPEN_SOURCE
             "play" -> DistributionChannel.PLAY_STORE
             else -> error("No expected channel for flavor ${BuildConfig.FLAVOR}; add it here.")
         }
@@ -40,6 +41,7 @@ class DistributionChannelManifestTest {
     fun onlyTheOpenSourceChannelOwnsTheBarePackage() {
         val expected = when (BuildConfig.FLAVOR) {
             "foss" -> "com.garfiec.librechat"
+            "nostromo" -> "com.garfiec.librechat.nostromo"
             "play" -> "com.garfiec.librechat.play"
             else -> error("No expected package for flavor ${BuildConfig.FLAVOR}; add it here.")
         }

@@ -2,9 +2,11 @@ package com.garfiec.librechat.feature.agents.navigation
 
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.garfiec.librechat.feature.agents.devicecontrol.NostromoDeviceControlRoute
 import com.garfiec.librechat.feature.agents.screen.AgentDetailScreen
 import com.garfiec.librechat.feature.agents.screen.AgentEditorScreen
 import com.garfiec.librechat.feature.agents.screen.AgentMarketplaceScreen
+import com.garfiec.librechat.feature.agents.screen.NostromoHubScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -14,12 +16,17 @@ import kotlinx.serialization.modules.subclass
 
 @Serializable data object AgentMarketplace : AgentsRoute
 
+@Serializable data object NostromoHub : AgentsRoute
+
+@Serializable data object NostromoDeviceControl : AgentsRoute
+
 @Serializable data class AgentDetail(val agentId: String) : AgentsRoute
 
 @Serializable data object AgentEditorCreate : AgentsRoute
 
 @Serializable data class AgentEditorEdit(val agentId: String) : AgentsRoute
 
+@Suppress("LongParameterList") // Existing navigation callbacks and the conversation handoff.
 fun EntryProviderScope<NavKey>.agentsEntries(
     onNavigate: (NavKey) -> Unit,
     onBack: () -> Unit,
@@ -28,9 +35,20 @@ fun EntryProviderScope<NavKey>.agentsEntries(
     /** Removes a screen that closes itself, wherever it sits, without popping whatever is on top. */
     onRemove: (NavKey) -> Unit,
     onPopWhile: ((NavKey) -> Boolean) -> Unit,
+    onOpenConversation: (String) -> Unit,
     onStartChat: (String) -> Unit,
     onStartChatWithPrompt: (agentId: String, prompt: String) -> Unit,
 ) {
+    entry<NostromoHub> {
+        NostromoHubScreen(
+            onBack = onBack,
+            onOpenAgent = { onNavigate(AgentDetail(it)) },
+            onStartChatWithPrompt = onStartChatWithPrompt,
+            onOpenConversation = onOpenConversation,
+            onOpenDeviceControl = { onNavigate(NostromoDeviceControl) },
+        )
+    }
+    entry<NostromoDeviceControl> { NostromoDeviceControlRoute(onBack = onBack) }
     entry<AgentMarketplace> {
         AgentMarketplaceScreen(
             onAgentClick = { agentId -> onNavigate(AgentDetail(agentId = agentId)) },
@@ -78,6 +96,8 @@ fun EntryProviderScope<NavKey>.agentsEntries(
 val agentsSerializersModule = SerializersModule {
     polymorphic(NavKey::class) {
         subclass(AgentMarketplace::class, AgentMarketplace.serializer())
+        subclass(NostromoHub::class, NostromoHub.serializer())
+        subclass(NostromoDeviceControl::class, NostromoDeviceControl.serializer())
         subclass(AgentDetail::class, AgentDetail.serializer())
         subclass(AgentEditorCreate::class, AgentEditorCreate.serializer())
         subclass(AgentEditorEdit::class, AgentEditorEdit.serializer())

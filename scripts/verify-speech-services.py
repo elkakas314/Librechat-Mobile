@@ -91,7 +91,7 @@ def gradle(*tasks: str) -> None:
 
 def check_manifest() -> None:
     """Every speech intent we look up is declared in :app's merged manifest, in both flavors."""
-    for flavor in ("foss", "play"):
+    for flavor in ("foss", "play", "nostromo"):
         merged = sorted((ROOT / f"app/build/intermediates/merged_manifests/{flavor}Debug").rglob("AndroidManifest.xml"))
         if not merged:
             raise Failure(f"no merged {flavor}Debug manifest; build :app:process{flavor.capitalize()}DebugManifest first")

@@ -22,6 +22,11 @@ android {
             isDefault = true
             manifestPlaceholders["distributionChannel"] = "oss"
         }
+        create("nostromo") {
+            dimension = "channel"
+            applicationIdSuffix = ".nostromo"
+            manifestPlaceholders["distributionChannel"] = "oss"
+        }
         create("play") {
             dimension = "channel"
             applicationIdSuffix = ".play"
@@ -91,6 +96,10 @@ android {
 // one the release workflow publishes and F-Droid rebuilds. Only play.yml produces a Play release.
 val buildPlay = providers.gradleProperty("buildPlay").isPresent
 androidComponents {
+    // Keep the NOSTROMO development application separate from distribution releases.
+    beforeVariants(selector().withFlavor("channel" to "nostromo").withBuildType("release")) {
+        it.enable = false
+    }
     beforeVariants(selector().withFlavor("channel" to "play").withBuildType("release")) {
         it.enable = buildPlay
     }

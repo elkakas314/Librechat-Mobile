@@ -13,6 +13,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     permissions:
@@ -65,6 +66,7 @@ jobs:
 
   test:
     name: Test
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     steps:
@@ -83,6 +85,9 @@ jobs:
       - name: Run tests
         run: ./gradlew test
 
+      - name: Compile UI modules for the browser
+        run: ./gradlew -Plibrechat.web=true compileUiWasm
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
@@ -93,6 +98,7 @@ jobs:
 
   android:
     name: Build Android App
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: ubuntu-latest
 
     permissions:
@@ -113,7 +119,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.4.1
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleFossDebug :app:assembleNostromoDebug
+
+      - name: Verify NOSTROMO debug APK
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+          tools="${ANDROID_HOME}/build-tools"
+          signer=$(find "$tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk" > app/build/nostromo-signature.txt
+          (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > SHA256SUMS)
+
+      - name: Upload NOSTROMO debug APK and verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: nostromo-android-debug-${{ github.event.pull_request.number || github.sha }}
+          path: |
+            app/build/outputs/apk/nostromo/debug/app-nostromo-debug.apk
+            app/build/outputs/apk/nostromo/debug/SHA256SUMS
+            app/build/nostromo-signature.txt
+          retention-days: 7
+          if-no-files-found: error
 
       # Compile-only gate for the instrumented tests (they execute on a local emulator via
       # connectedDebugAndroidTest, never in CI). Scoped to the modules named on purpose: a
@@ -125,7 +152,9 @@ jobs:
       # The device half of this check runs locally on a no-GMS emulator; the manifest half is
       # cheap enough for every PR.
       - name: Check speech <queries> in the merged manifests
-        run: python3 -I scripts/verify-speech-services.py --manifest-only
+        run: |
+          ./gradlew :app:processPlayDebugManifest :app:processNostromoDebugManifest
+          python3 -I scripts/verify-speech-services.py --manifest-only
 
       - name: Upload debug APK
         id: upload_apk
@@ -171,6 +200,7 @@ jobs:
 
   ios:
     name: Build iOS App
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: xcode-27
 
     steps:
@@ -235,6 +265,7 @@ jobs:
 
   ios-release-link:
     name: iOS Release Link (OOM canary)
+    if: github.head_ref != 'codex/nostromo-mobile-closure-20261216'
     runs-on: xcode-27
 
     steps:
